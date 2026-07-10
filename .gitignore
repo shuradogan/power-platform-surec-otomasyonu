@@ -1,0 +1,35 @@
+# Ortam ve gizli bilgiler
+.env
+*.env.local
+secrets/
+service-account*.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+prototype/frontend/dist/
+
+# Power Platform paketleri (pac ile üretilir, kaynak değil)
+*.msapp
+out/
+*.zip
+
+# Veri
+*.db
+python/output/
+prototype/backend/uploads/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

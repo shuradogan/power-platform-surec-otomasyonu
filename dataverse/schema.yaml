@@ -1,0 +1,152 @@
+# Dataverse veri modeli
+# Yayımcı öneki: ppa  (Power Platform Automation)
+# Çözüm: SurecOtomasyonu (unmanaged - Dev, managed - Test/Prod)
+
+publisher:
+  name: SurecOtomasyonu
+  prefix: ppa
+  choiceValuePrefix: 61200
+
+tables:
+
+  - name: ppa_ekipman
+    displayName: Ekipman
+    entitySet: ppa_ekipmans
+    primaryName: ppa_ad
+    ownership: Organization
+    columns:
+      - { name: ppa_ekipmankodu, type: Text, maxLength: 20, required: true, alternateKey: true }
+      - { name: ppa_ad, type: Text, maxLength: 120, required: true }
+      - { name: ppa_lokasyon, type: Text, maxLength: 120 }
+      - name: ppa_tip
+        type: Choice
+        options: [Konveyör, Pompa, Fan, Kompresör, Kırıcı, Jeneratör, Diğer]
+      - name: ppa_kritiklik
+        type: Choice
+        options: [Düşük, Orta, Yüksek, Kritik]
+      - { name: ppa_iotsensorid, type: Text, maxLength: 50, description: "Maden Güvenlik IoT sistemindeki sensör/cihaz kimliği" }
+      - { name: ppa_planligunluksaat, type: Decimal, precision: 2, description: "Vardiya planına göre günlük planlı çalışma saati" }
+
+  - name: ppa_bakimkaydi
+    displayName: Bakım Kaydı
+    entitySet: ppa_bakimkaydis
+    primaryName: ppa_kayitno
+    ownership: UserOrTeam
+    columns:
+      - { name: ppa_kayitno, type: Autonumber, format: "BK-{DATETIMEUTC:yyMM}-{SEQNUM:5}" }
+      - { name: ppa_ekipman, type: Lookup, target: ppa_ekipman, required: true }
+      - name: ppa_tur
+        type: Choice
+        options: [Arıza, Planlı Bakım, Kestirimci Bakım, Kontrol]
+      - { name: ppa_aciklama, type: Multiline, maxLength: 4000 }
+      - { name: ppa_fotograf, type: Image, maxSizeKB: 10240, fullImage: true }
+      - { name: ppa_baslangic, type: DateTime, behavior: UserLocal, required: true }
+      - { name: ppa_bitis, type: DateTime, behavior: UserLocal }
+      - name: ppa_durusdk
+        type: Calculated
+        formula: "DIFFINMINUTES(ppa_baslangic, ppa_bitis)"
+      - name: ppa_durum
+        type: Choice
+        options: [Açık, Müdahalede, Parça Bekliyor, Kapandı]
+      - { name: ppa_atanan, type: Lookup, target: systemuser }
+      - { name: ppa_enlem, type: Decimal, precision: 6 }
+      - { name: ppa_boylam, type: Decimal, precision: 6 }
+      - { name: ppa_kaynak, type: Choice, options: [Power App, IoT Alarm, Prototip API] }
+
+  - name: ppa_talep
+    displayName: Talep
+    entitySet: ppa_taleps
+    primaryName: ppa_baslik
+    ownership: UserOrTeam
+    columns:
+      - { name: ppa_baslik, type: Text, maxLength: 200, required: true }
+      - name: ppa_kategori
+        type: Choice
+        options: [Satın Alma, Bilgi İşlem, İSG, İnsan Kaynakları, Bakım]
+      - { name: ppa_aciklama, type: Multiline, maxLength: 4000 }
+      - { name: ppa_talepeden, type: Lookup, target: systemuser }
+      - { name: ppa_onaylayan, type: Lookup, target: systemuser }
+      - name: ppa_oncelik
+        type: Choice
+        options: [Düşük, Normal, Yüksek, Acil]
+      - name: ppa_durum
+        type: Choice
+        options: [Yeni, Onay Bekliyor, Onaylandı, Reddedildi, Tamamlandı]
+      - { name: ppa_sontarih, type: DateOnly }
+      - { name: ppa_onaynotu, type: Multiline, maxLength: 2000 }
+
+  - name: ppa_gorev
+    displayName: Görev
+    entitySet: ppa_gorevs
+    primaryName: ppa_baslik
+    ownership: UserOrTeam
+    columns:
+      - { name: ppa_baslik, type: Text, maxLength: 300, required: true }
+      - name: ppa_ekip
+        type: Choice
+        options: [Robotaksi, PHY, TÜBİTAK, Ortak]
+      - { name: ppa_sorumlu, type: Lookup, target: systemuser }
+      - { name: ppa_sorumlueposta, type: Email, description: "Lookup eşleşmezse düz e-posta tutulur" }
+      - { name: ppa_sontarih, type: DateOnly }
+      - name: ppa_durum
+        type: Choice
+        options: [Yapılacak, Devam Ediyor, Engellendi, Tamamlandı]
+      - name: ppa_kaynak
+        type: Choice
+        options: [Manuel, Toplantı Notu, Planner, Google Sheets, Excel]
+      - { name: ppa_kaynakid, type: Text, maxLength: 200, alternateKey: true, description: "Kaynak sistemdeki kimlik; tekrar aktarımda idempotent upsert için" }
+      - { name: ppa_karar, type: Boolean, description: "Kayıt bir aksiyon değil karar ise true" }
+
+  - name: ppa_sensorolcum
+    displayName: Sensör Ölçümü (OT staging)
+    entitySet: ppa_sensorolcums
+    primaryName: ppa_anahtar
+    ownership: Organization
+    notes: "Ham veri 90 gün tutulur, Power BI için saatlik özet ayrı tabloya yazılır (bkz. docs/veri-saklama.md)"
+    columns:
+      - { name: ppa_anahtar, type: Text, maxLength: 120, alternateKey: true }
+      - { name: ppa_ekipman, type: Lookup, target: ppa_ekipman }
+      - { name: ppa_sensorid, type: Text, maxLength: 50 }
+      - { name: ppa_zaman, type: DateTime, behavior: TimeZoneIndependent }
+      - { name: ppa_metrik, type: Text, maxLength: 40 }
+      - { name: ppa_deger, type: Decimal, precision: 4 }
+      - { name: ppa_alarm, type: Boolean }
+
+  - name: ppa_asistanlog
+    displayName: Asistan Kullanım Kaydı
+    entitySet: ppa_asistanlogs
+    primaryName: ppa_konu
+    ownership: Organization
+    columns:
+      - { name: ppa_konu, type: Text, maxLength: 200 }
+      - { name: ppa_kapsamdisi, type: Boolean }
+      - { name: ppa_yonlendirilenbirim, type: Text, maxLength: 100 }
+      - { name: ppa_kaynakdokuman, type: Text, maxLength: 300 }
+      - name: ppa_geribildirim
+        type: Choice
+        options: [Faydalı, Faydasız, Yanıtsız]
+      - { name: ppa_kanal, type: Text, maxLength: 40 }
+
+securityRoles:
+  - name: PPA Saha Teknisyeni
+    privileges:
+      ppa_bakimkaydi: { create: User, read: BusinessUnit, write: User }
+      ppa_ekipman: { read: Organization }
+  - name: PPA Bakım Planlayıcı
+    privileges:
+      ppa_bakimkaydi: { create: BusinessUnit, read: Organization, write: BusinessUnit, assign: BusinessUnit }
+      ppa_ekipman: { create: Organization, read: Organization, write: Organization }
+      ppa_sensorolcum: { read: Organization }
+  - name: PPA Ekip Üyesi
+    privileges:
+      ppa_gorev: { create: User, read: BusinessUnit, write: User }
+      ppa_talep: { create: User, read: User, write: User }
+  - name: PPA Onaylayıcı
+    privileges:
+      ppa_talep: { read: BusinessUnit, write: BusinessUnit }
+  - name: PPA Entegrasyon (uygulama kullanıcısı)
+    notes: "Python servisleri ve akışlar için; etkileşimli oturum açamaz"
+    privileges:
+      ppa_sensorolcum: { create: Organization, read: Organization, write: Organization }
+      ppa_gorev: { create: Organization, read: Organization, write: Organization }
+      ppa_asistanlog: { create: Organization, read: Organization }
