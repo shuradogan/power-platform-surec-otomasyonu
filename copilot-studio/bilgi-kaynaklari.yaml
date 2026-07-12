@@ -1,0 +1,29 @@
+# Copilot Studio bilgi kaynakları
+knowledgeSources:
+  - kind: SharePoint
+    displayName: SOP Kütüphanesi
+    url: https://contoso.sharepoint.com/sites/Operasyon/SOP-Kutuphanesi
+    description: >
+      Standart operasyon prosedürleri, iş talimatları ve formlar. Bakım, İSG, kalite,
+      satın alma ve bilgi işlem süreçlerini kapsar.
+    includeSubfolders: true
+    fileTypes: [pdf, docx, pptx]
+
+  - kind: SharePoint
+    displayName: Bakım Talimatları
+    url: https://contoso.sharepoint.com/sites/Bakim/Talimatlar
+    description: Ekipman bazlı bakım talimatları ve kontrol listeleri.
+
+generativeAI:
+  useGeneralKnowledge: false
+  allowUngroundedResponses: false
+  contentModeration: High
+  citations: inline
+  webSearch: false
+
+authentication:
+  mode: MicrosoftEntraId
+  requireUserSignIn: true   # SharePoint izinleri kullanıcı bazında uygulanır
+
+channels:
+  - TeamsAndM365Copilot

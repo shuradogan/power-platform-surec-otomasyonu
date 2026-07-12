@@ -1,0 +1,17 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnConversationStart
+  id: main
+  actions:
+    - kind: SendActivity
+      id: hosgeldin
+      activity: |-
+        Merhaba {System.User.FirstName}, ben SOP Asistanı. 👋
+        Prosedürler, iş talimatları ve formlar hakkında soru sorabilirsiniz. Her cevapta kaynak dokümanı belirtirim.
+
+        Örnek sorular:
+        - Kapalı alanda çalışma izni nasıl alınır?
+        - Konveyör bant değişiminde LOTO adımları neler?
+        - Satın alma talebinde onay limiti nedir?
+
+        _Kişisel İK, hukuki ve tıbbi sorularda sizi ilgili birime yönlendiririm._

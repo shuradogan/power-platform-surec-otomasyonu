@@ -1,0 +1,8 @@
+Birim,AnahtarKelimeler,TeamsKanali,Eposta,Aciklama
+İnsan Kaynakları,"maaş;bordro;izin bakiyesi;yıllık izin;performans;özlük;sgk",İK Destek,ik-destek@contoso.com,Kişisel İK soruları asistan kapsamı dışında
+İSG,"kaza;ramak kala;yaralanma;gaz;ölçüm cihazı;kkd temini",İSG Bildirim,isg@contoso.com,Acil durumlarda önce 112 ve vardiya amiri
+Bilgi İşlem,"şifre;parola;vpn;bilgisayar;yazıcı;lisans;erişim yetkisi",BT Yardım Masası,servicedesk@contoso.com,
+Satın Alma,"sipariş;tedarikçi;teklif;fatura;malzeme talebi",Satın Alma,satinalma@contoso.com,
+Bakım Planlama,"yedek parça;bakım planı;iş emri;duruş",Bakım Planlama,bakim-planlama@contoso.com,
+Hukuk,"sözleşme;dava;hukuki;kvkk talebi",Hukuk,hukuk@contoso.com,Hukuki yorum verilmez
+Kalite,"revizyon;doküman güncelleme;sop eksik;prosedür hatası",Kalite Doküman,kalite@contoso.com,Doküman eksiği bildirimleri

@@ -1,0 +1,118 @@
+# Topic: Kapsam Dışı Yönlendirme
+# SOP'ta karşılığı olmayan veya kapsam dışı soruları ilgili birime yönlendirir ve loglar.
+kind: AdaptiveDialog
+inputs:
+  - kind: AutomaticTaskInput
+    propertyName: Soru
+    description: Kullanıcının orijinal sorusu
+
+beginDialog:
+  kind: OnRecognizedIntent
+  id: main
+  intent:
+    displayName: Kapsam Dışı / Birime Yönlendir
+    triggerQueries:
+      - maaşım ne zaman yatar
+      - izin bakiyemi öğrenmek istiyorum
+      - şifremi unuttum
+      - vpn bağlanmıyor
+      - tedarikçi teklifi ne durumda
+      - bir insana bağlan
+      - kiminle görüşmeliyim
+  actions:
+    - kind: ConditionGroup
+      id: soru_bos_mu
+      conditions:
+        - id: tetikleyiciden_geldi
+          condition: =IsBlank(Topic.Soru)
+          actions:
+            - kind: SetVariable
+              id: soru_ata
+              variable: Topic.Soru
+              value: =System.Activity.Text
+
+    # Power Automate: birim-yonlendirme listesinde anahtar kelime eşlemesi yapar
+    - kind: InvokeFlowAction
+      id: birim_bul
+      input:
+        binding:
+          soru: =Topic.Soru
+      output:
+        binding:
+          birim: Topic.Birim
+          teamskanali: Topic.Kanal
+          eposta: Topic.Eposta
+      flowId: 00000000-0000-0000-0000-000000000102   # "Birim Bul"
+
+    - kind: ConditionGroup
+      id: birim_bulundu_mu
+      conditions:
+        - id: birim_yok
+          condition: =IsBlank(Topic.Birim)
+          actions:
+            - kind: Question
+              id: birim_sor
+              variable: Topic.Birim
+              prompt: Sorunuz hangi birimle ilgili?
+              entity:
+                kind: EmbeddedEntity
+                definition:
+                  kind: ClosedListEntity
+                  items:
+                    - id: İnsan Kaynakları
+                      displayName: İnsan Kaynakları
+                    - id: İSG
+                      displayName: İş Sağlığı ve Güvenliği
+                    - id: Bilgi İşlem
+                      displayName: Bilgi İşlem
+                    - id: Satın Alma
+                      displayName: Satın Alma
+                    - id: Bakım Planlama
+                      displayName: Bakım Planlama
+                    - id: Kalite
+                      displayName: Kalite (doküman eksiği bildir)
+            - kind: InvokeFlowAction
+              id: birim_iletisim
+              input:
+                binding:
+                  soru: =Topic.Birim
+              output:
+                binding:
+                  teamskanali: Topic.Kanal
+                  eposta: Topic.Eposta
+              flowId: 00000000-0000-0000-0000-000000000102
+
+    - kind: SendActivity
+      id: yonlendirme_mesaji
+      activity:
+        attachments:
+          - kind: AdaptiveCardTemplate
+            cardContent: |-
+              ={
+                type: "AdaptiveCard",
+                version: "1.5",
+                body: [
+                  { type: "TextBlock", text: "Bu soru " & Topic.Birim & " biriminin kapsamında", weight: "Bolder", wrap: true },
+                  { type: "TextBlock", text: "Asistan bu konuda doküman bazlı cevap veremiyor. Aşağıdan birime ulaşabilirsiniz.", wrap: true },
+                  { type: "FactSet", facts: [
+                      { title: "Teams kanalı", value: Topic.Kanal },
+                      { title: "E-posta", value: Topic.Eposta }
+                  ]}
+                ],
+                actions: [
+                  { type: "Action.OpenUrl", title: "E-posta gönder", url: "mailto:" & Topic.Eposta & "?subject=" & EncodeUrl("Asistan yönlendirmesi: " & Left(Topic.Soru, 80)) }
+                ]
+              }
+
+    - kind: InvokeFlowAction
+      id: log_kapsam_disi
+      input:
+        binding:
+          konu: =Left(Topic.Soru, 200)
+          kapsamdisi: true
+          yonlendirilenbirim: =Topic.Birim
+          kanal: =System.Activity.ChannelId
+      flowId: 00000000-0000-0000-0000-000000000101   # "Asistan Log Yaz"
+
+    - kind: EndDialog
+      id: bitir

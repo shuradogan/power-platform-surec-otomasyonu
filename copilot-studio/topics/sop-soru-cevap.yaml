@@ -1,0 +1,99 @@
+# Topic: SOP Soru-Cevap (Conversational boosting)
+# Tanınmayan her mesajda çalışır; SOP kütüphanesinde arar, kaynak göstererek cevap verir.
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnUnknownIntent
+  id: main
+  priority: -1
+  actions:
+    - kind: SetVariable
+      id: soru_kaydet
+      variable: Topic.Soru
+      value: =System.Activity.Text
+
+    # Acil durum kısa devresi: dokümana bakmadan yönlendir
+    - kind: ConditionGroup
+      id: acil_kontrol
+      conditions:
+        - id: acil_var
+          condition: =Or(Find("acil", Lower(Topic.Soru)) > 0, Find("yaralı", Lower(Topic.Soru)) > 0, Find("yangın", Lower(Topic.Soru)) > 0)
+          actions:
+            - kind: SendActivity
+              id: acil_mesaj
+              activity: |-
+                **Acil bir durum varsa önce 112'yi ve vardiya amirinizi arayın.**
+                Tahliye ve ilk müdahale adımları için: SOP-ISG-001 Acil Durum Eylem Planı.
+            - kind: EndDialog
+              id: acil_bitir
+
+    - kind: SearchAndSummarizeContent
+      id: sop_arama
+      variable: Topic.Cevap
+      userInput: =Topic.Soru
+      responseCaptureType: FullResponse
+      autoSend: false
+      moderationLevel: High
+      additionalInstructions: >-
+        Yalnızca SOP dokümanlarına dayan. Cevabın sonuna doküman numarası ve revizyonunu yaz.
+        Güvenlik uyarılarını en başta kalın ver.
+
+    - kind: ConditionGroup
+      id: cevap_kontrol
+      conditions:
+        - id: cevap_ve_kaynak_var
+          condition: =And(!IsBlank(Topic.Cevap), CountRows(Topic.Cevap.Text.CitationSources) > 0)
+          actions:
+            - kind: SendActivity
+              id: cevap_gonder
+              activity: "{Topic.Cevap.Text.MarkdownContent}"
+
+            - kind: Question
+              id: geri_bildirim
+              interruptionPolicy:
+                allowInterruption: true
+              variable: Topic.GeriBildirim
+              prompt: Bu cevap işinize yaradı mı?
+              entity:
+                kind: EmbeddedEntity
+                definition:
+                  kind: ClosedListEntity
+                  items:
+                    - id: Faydalı
+                      displayName: 👍 Evet
+                    - id: Faydasız
+                      displayName: 👎 Hayır
+
+            - kind: InvokeFlowAction
+              id: log_cevaplandi
+              input:
+                binding:
+                  konu: =Left(Topic.Soru, 200)
+                  kapsamdisi: false
+                  kaynak: =First(Topic.Cevap.Text.CitationSources).Name
+                  geribildirim: =Topic.GeriBildirim
+                  kanal: =System.Activity.ChannelId
+              flowId: 00000000-0000-0000-0000-000000000101   # "Asistan Log Yaz"
+
+            - kind: ConditionGroup
+              id: faydasiz_mi
+              conditions:
+                - id: faydasiz
+                  condition: =Topic.GeriBildirim = "Faydasız"
+                  actions:
+                    - kind: BeginDialog
+                      id: faydasizdan_yonlendir
+                      dialog: cr8a1_sopAsistani.topic.KapsamDisiYonlendirme
+                      input:
+                        binding:
+                          Soru: =Topic.Soru
+
+      elseActions:
+        - kind: SendActivity
+          id: bulunamadi
+          activity: Bu konuda SOP kütüphanesinde bir doküman bulamadım. Sizi ilgili birime yönlendireyim.
+        - kind: BeginDialog
+          id: yonlendir
+          dialog: cr8a1_sopAsistani.topic.KapsamDisiYonlendirme
+          input:
+            binding:
+              Soru: =Topic.Soru
