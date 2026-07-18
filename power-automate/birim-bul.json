@@ -1,0 +1,126 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_sharepointonline": {
+        "runtimeSource": "embedded",
+        "connection": { "connectionReferenceLogicalName": "ppa_SharePointBaglanti" },
+        "api": { "name": "shared_sharepointonline" }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": { "defaultValue": {}, "type": "Object" },
+        "$authentication": { "defaultValue": {}, "type": "SecureObject" },
+        "SharePointSite (ppa_SharePointSite)": { "defaultValue": "", "type": "String", "metadata": { "schemaName": "ppa_SharePointSite" } }
+      },
+      "triggers": {
+        "Copilot_tan_cagrildiginda": {
+          "type": "Request",
+          "kind": "Skills",
+          "inputs": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "text": { "title": "soru", "type": "string", "x-ms-content-hint": "TEXT", "x-ms-dynamically-added": true }
+              },
+              "required": ["text"]
+            }
+          }
+        }
+      },
+      "actions": {
+        "Degiskenler": {
+          "runAfter": {},
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              { "name": "birim", "type": "string", "value": "" },
+              { "name": "kanal", "type": "string", "value": "" },
+              { "name": "eposta", "type": "string", "value": "" }
+            ]
+          }
+        },
+        "Soru_kucuk_harf": {
+          "runAfter": { "Degiskenler": ["Succeeded"] },
+          "type": "Compose",
+          "inputs": "@toLower(trim(triggerBody()?['text']))"
+        },
+        "Birim_listesini_getir": {
+          "runAfter": { "Soru_kucuk_harf": ["Succeeded"] },
+          "type": "OpenApiConnection",
+          "description": "copilot-studio/birim-yonlendirme.csv içeriği SharePoint listesine aktarılmıştır",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_sharepointonline",
+              "operationId": "GetItems",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+            },
+            "parameters": {
+              "dataset": "@parameters('SharePointSite (ppa_SharePointSite)')",
+              "table": "BirimYonlendirme",
+              "$top": 100
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Her_birim_icin": {
+          "runAfter": { "Birim_listesini_getir": ["Succeeded"] },
+          "type": "Foreach",
+          "foreach": "@outputs('Birim_listesini_getir')?['body/value']",
+          "runtimeConfiguration": { "concurrency": { "repetitions": 1 } },
+          "actions": {
+            "Aday_kelimeler": {
+              "type": "Filter",
+              "description": "Birim adı veya anahtar kelimelerden soru metninde geçenler",
+              "inputs": {
+                "from": "@union(split(toLower(coalesce(items('Her_birim_icin')?['AnahtarKelimeler'], '')), ';'), createArray(toLower(items('Her_birim_icin')?['Title'])))",
+                "where": "@and(not(equals(trim(item()), '')), contains(outputs('Soru_kucuk_harf'), trim(item())))"
+              }
+            },
+            "Eslesti_ve_bos_mu": {
+              "runAfter": { "Aday_kelimeler": ["Succeeded"] },
+              "type": "If",
+              "expression": {
+                "and": [
+                  { "greater": ["@length(body('Aday_kelimeler'))", 0] },
+                  { "equals": ["@variables('birim')", ""] }
+                ]
+              },
+              "actions": {
+                "Birim_ata": { "type": "SetVariable", "inputs": { "name": "birim", "value": "@items('Her_birim_icin')?['Title']" } },
+                "Kanal_ata": { "runAfter": { "Birim_ata": ["Succeeded"] }, "type": "SetVariable", "inputs": { "name": "kanal", "value": "@items('Her_birim_icin')?['TeamsKanali']" } },
+                "Eposta_ata": { "runAfter": { "Kanal_ata": ["Succeeded"] }, "type": "SetVariable", "inputs": { "name": "eposta", "value": "@items('Her_birim_icin')?['Eposta']" } }
+              },
+              "else": { "actions": {} }
+            }
+          }
+        },
+        "Copilot_a_don": {
+          "runAfter": { "Her_birim_icin": ["Succeeded"] },
+          "type": "Response",
+          "kind": "Skills",
+          "inputs": {
+            "statusCode": 200,
+            "body": {
+              "birim": "@variables('birim')",
+              "teamskanali": "@variables('kanal')",
+              "eposta": "@variables('eposta')"
+            },
+            "schema": {
+              "type": "object",
+              "properties": {
+                "birim": { "title": "birim", "type": "string" },
+                "teamskanali": { "title": "teamskanali", "type": "string" },
+                "eposta": { "title": "eposta", "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "outputs": {}
+    }
+  },
+  "schemaVersion": "1.0.0.0"
+}

@@ -1,0 +1,81 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": { "connectionReferenceLogicalName": "ppa_DataverseBaglanti" },
+        "api": { "name": "shared_commondataserviceforapps" }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": { "defaultValue": {}, "type": "Object" },
+        "$authentication": { "defaultValue": {}, "type": "SecureObject" }
+      },
+      "triggers": {
+        "Copilot_tan_cagrildiginda": {
+          "type": "Request",
+          "kind": "Skills",
+          "inputs": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "text": { "title": "konu", "type": "string", "x-ms-content-hint": "TEXT" },
+                "boolean": { "title": "kapsamdisi", "type": "boolean", "x-ms-content-hint": "BOOLEAN" },
+                "text_1": { "title": "yonlendirilenbirim", "type": "string", "x-ms-content-hint": "TEXT" },
+                "text_2": { "title": "kaynak", "type": "string", "x-ms-content-hint": "TEXT" },
+                "text_3": { "title": "geribildirim", "type": "string", "x-ms-content-hint": "TEXT" },
+                "text_4": { "title": "kanal", "type": "string", "x-ms-content-hint": "TEXT" }
+              },
+              "required": ["text", "boolean"]
+            }
+          }
+        }
+      },
+      "actions": {
+        "Kisisel_veri_maskele": {
+          "runAfter": {},
+          "type": "Compose",
+          "description": "E-posta içeren sorular loga yazılmadan maskelenir; metin Copilot tarafında 200 karaktere kısaltılmış gelir",
+          "inputs": "@if(contains(triggerBody()?['text'], '@'), '[e-posta içeren soru – maskelendi]', triggerBody()?['text'])"
+        },
+        "Geri_bildirim_degeri": {
+          "runAfter": { "Kisisel_veri_maskele": ["Succeeded"] },
+          "type": "Compose",
+          "inputs": "@if(equals(triggerBody()?['text_3'], 'Faydalı'), 612000000, if(equals(triggerBody()?['text_3'], 'Faydasız'), 612000001, 612000002))"
+        },
+        "Log_satiri_ekle": {
+          "runAfter": { "Geri_bildirim_degeri": ["Succeeded"] },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "CreateRecord",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+            },
+            "parameters": {
+              "entityName": "ppa_asistanlogs",
+              "item/ppa_konu": "@{outputs('Kisisel_veri_maskele')}",
+              "item/ppa_kapsamdisi": "@triggerBody()?['boolean']",
+              "item/ppa_yonlendirilenbirim": "@triggerBody()?['text_1']",
+              "item/ppa_kaynakdokuman": "@triggerBody()?['text_2']",
+              "item/ppa_geribildirim": "@outputs('Geri_bildirim_degeri')",
+              "item/ppa_kanal": "@triggerBody()?['text_4']"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Copilot_a_don": {
+          "runAfter": { "Log_satiri_ekle": ["Succeeded", "Failed"] },
+          "type": "Response",
+          "kind": "Skills",
+          "inputs": { "statusCode": 200, "body": {}, "schema": { "type": "object", "properties": {} } }
+        }
+      },
+      "outputs": {}
+    }
+  },
+  "schemaVersion": "1.0.0.0"
+}

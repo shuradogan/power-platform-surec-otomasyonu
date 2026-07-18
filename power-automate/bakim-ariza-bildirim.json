@@ -1,0 +1,94 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": { "connectionReferenceLogicalName": "ppa_DataverseBaglanti" },
+        "api": { "name": "shared_commondataserviceforapps" }
+      },
+      "shared_teams": {
+        "runtimeSource": "embedded",
+        "connection": { "connectionReferenceLogicalName": "ppa_TeamsBaglanti" },
+        "api": { "name": "shared_teams" }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": { "defaultValue": {}, "type": "Object" },
+        "$authentication": { "defaultValue": {}, "type": "SecureObject" },
+        "BakimTeamId (ppa_BakimTeamId)": { "defaultValue": "", "type": "String", "metadata": { "schemaName": "ppa_BakimTeamId" } },
+        "BakimKanalId (ppa_BakimKanalId)": { "defaultValue": "", "type": "String", "metadata": { "schemaName": "ppa_BakimKanalId" } }
+      },
+      "triggers": {
+        "Ariza_kaydi_eklendiginde": {
+          "type": "OpenApiConnectionWebhook",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "SubscribeWebhookTrigger",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+            },
+            "parameters": {
+              "subscriptionRequest/message": 1,
+              "subscriptionRequest/entityname": "ppa_bakimkaydi",
+              "subscriptionRequest/scope": 4,
+              "subscriptionRequest/filterexpression": "ppa_tur eq 612000000"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        }
+      },
+      "actions": {
+        "Ekipmani_getir": {
+          "runAfter": {},
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "GetItem",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+            },
+            "parameters": {
+              "entityName": "ppa_ekipmans",
+              "recordId": "@triggerOutputs()?['body/_ppa_ekipman_value']",
+              "$select": "ppa_ad,ppa_ekipmankodu,ppa_lokasyon,ppa_kritiklik"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Yuksek_veya_kritik_mi": {
+          "runAfter": { "Ekipmani_getir": ["Succeeded"] },
+          "type": "If",
+          "expression": {
+            "greaterOrEquals": ["@outputs('Ekipmani_getir')?['body/ppa_kritiklik']", 612000002]
+          },
+          "actions": {
+            "Bakim_kanalina_kart": {
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_teams",
+                  "operationId": "PostCardToConversation",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_teams"
+                },
+                "parameters": {
+                  "poster": "Flow bot",
+                  "location": "Channel",
+                  "body/recipient/groupId": "@parameters('BakimTeamId (ppa_BakimTeamId)')",
+                  "body/recipient/channelId": "@parameters('BakimKanalId (ppa_BakimKanalId)')",
+                  "body/messageBody": "{\n  \"type\": \"AdaptiveCard\",\n  \"version\": \"1.4\",\n  \"body\": [\n    { \"type\": \"TextBlock\", \"text\": \"🔧 Arıza: @{outputs('Ekipmani_getir')?['body/ppa_ad']}\", \"weight\": \"Bolder\", \"size\": \"Medium\", \"color\": \"Attention\" },\n    { \"type\": \"FactSet\", \"facts\": [\n      { \"title\": \"Kayıt\", \"value\": \"@{triggerOutputs()?['body/ppa_kayitno']}\" },\n      { \"title\": \"Ekipman\", \"value\": \"@{outputs('Ekipmani_getir')?['body/ppa_ekipmankodu']}\" },\n      { \"title\": \"Lokasyon\", \"value\": \"@{outputs('Ekipmani_getir')?['body/ppa_lokasyon']}\" },\n      { \"title\": \"Kritiklik\", \"value\": \"@{outputs('Ekipmani_getir')?['body/ppa_kritiklik@OData.Community.Display.V1.FormattedValue']}\" },\n      { \"title\": \"Başlangıç\", \"value\": \"@{formatDateTime(convertFromUtc(triggerOutputs()?['body/ppa_baslangic'], 'Turkey Standard Time'), 'dd.MM.yyyy HH:mm')}\" }\n    ]},\n    { \"type\": \"TextBlock\", \"wrap\": true, \"text\": \"@{replace(coalesce(triggerOutputs()?['body/ppa_aciklama'], ''), '\"', '''')}\" }\n  ],\n  \"actions\": [\n    { \"type\": \"Action.OpenUrl\", \"title\": \"Kaydı aç\", \"url\": \"https://apps.powerapps.com/play/e/default/a/00000000-0000-0000-0000-0000000000aa?kayit=@{triggerOutputs()?['body/ppa_bakimkaydiid']}\" }\n  ]\n}"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            }
+          },
+          "else": { "actions": {} }
+        }
+      },
+      "outputs": {}
+    }
+  },
+  "schemaVersion": "1.0.0.0"
+}

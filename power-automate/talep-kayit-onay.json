@@ -1,0 +1,240 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": { "connectionReferenceLogicalName": "ppa_DataverseBaglanti" },
+        "api": { "name": "shared_commondataserviceforapps" }
+      },
+      "shared_approvals": {
+        "runtimeSource": "embedded",
+        "connection": { "connectionReferenceLogicalName": "ppa_OnayBaglanti" },
+        "api": { "name": "shared_approvals" }
+      },
+      "shared_office365users": {
+        "runtimeSource": "embedded",
+        "connection": { "connectionReferenceLogicalName": "ppa_O365KullaniciBaglanti" },
+        "api": { "name": "shared_office365users" }
+      },
+      "shared_teams": {
+        "runtimeSource": "embedded",
+        "connection": { "connectionReferenceLogicalName": "ppa_TeamsBaglanti" },
+        "api": { "name": "shared_teams" }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": { "defaultValue": {}, "type": "Object" },
+        "$authentication": { "defaultValue": {}, "type": "SecureObject" },
+        "YedekOnaylayici (ppa_YedekOnaylayici)": {
+          "defaultValue": "operasyon-mudurlugu@contoso.com",
+          "type": "String",
+          "metadata": { "schemaName": "ppa_YedekOnaylayici" }
+        }
+      },
+      "triggers": {
+        "Talep_eklendiginde": {
+          "type": "OpenApiConnectionWebhook",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "SubscribeWebhookTrigger",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+            },
+            "parameters": {
+              "subscriptionRequest/message": 1,
+              "subscriptionRequest/entityname": "ppa_talep",
+              "subscriptionRequest/scope": 4
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        }
+      },
+      "actions": {
+        "Talep_edeni_getir": {
+          "runAfter": {},
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "GetItem",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+            },
+            "parameters": {
+              "entityName": "systemusers",
+              "recordId": "@triggerOutputs()?['body/_ppa_talepeden_value']",
+              "$select": "fullname,internalemailaddress"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Onaylayici_degiskeni": {
+          "runAfter": { "Talep_edeni_getir": ["Succeeded"] },
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              { "name": "onaylayici", "type": "string", "value": "@parameters('YedekOnaylayici (ppa_YedekOnaylayici)')" }
+            ]
+          }
+        },
+        "Yoneticiyi_bul": {
+          "runAfter": { "Onaylayici_degiskeni": ["Succeeded"] },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_office365users",
+              "operationId": "Manager_V2",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365users"
+            },
+            "parameters": { "id": "@outputs('Talep_edeni_getir')?['body/internalemailaddress']" },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Yonetici_varsa_ata": {
+          "runAfter": { "Yoneticiyi_bul": ["Succeeded", "Failed"] },
+          "type": "If",
+          "expression": {
+            "and": [
+              { "equals": ["@outputs('Yoneticiyi_bul')?['statusCode']", 200] },
+              { "not": { "equals": ["@coalesce(outputs('Yoneticiyi_bul')?['body/mail'], '')", ""] } }
+            ]
+          },
+          "actions": {
+            "Onaylayiciyi_yonetici_yap": {
+              "type": "SetVariable",
+              "inputs": { "name": "onaylayici", "value": "@outputs('Yoneticiyi_bul')?['body/mail']" }
+            }
+          },
+          "else": { "actions": {} }
+        },
+        "Durumu_onay_bekliyor_yap": {
+          "runAfter": { "Yonetici_varsa_ata": ["Succeeded"] },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "UpdateRecord",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+            },
+            "parameters": {
+              "entityName": "ppa_taleps",
+              "recordId": "@triggerOutputs()?['body/ppa_talepid']",
+              "item/ppa_durum": 612000001
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Onay_baslat_ve_bekle": {
+          "runAfter": { "Durumu_onay_bekliyor_yap": ["Succeeded"] },
+          "type": "OpenApiConnectionWebhook",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_approvals",
+              "operationId": "StartAndWaitForAnApproval",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_approvals"
+            },
+            "parameters": {
+              "approvalType": "Basic",
+              "WebhookApprovalCreationInput/title": "Talep onayı: @{triggerOutputs()?['body/ppa_baslik']}",
+              "WebhookApprovalCreationInput/assignedTo": "@variables('onaylayici')",
+              "WebhookApprovalCreationInput/details": "**Talep eden:** @{outputs('Talep_edeni_getir')?['body/fullname']}\n\n**Kategori:** @{triggerOutputs()?['body/ppa_kategori@OData.Community.Display.V1.FormattedValue']}\n\n**Öncelik:** @{triggerOutputs()?['body/ppa_oncelik@OData.Community.Display.V1.FormattedValue']}\n\n**Son tarih:** @{triggerOutputs()?['body/ppa_sontarih']}\n\n@{triggerOutputs()?['body/ppa_aciklama']}",
+              "WebhookApprovalCreationInput/itemLink": "https://contoso.crm4.dynamics.com/main.aspx?pagetype=entityrecord&etn=ppa_talep&id=@{triggerOutputs()?['body/ppa_talepid']}",
+              "WebhookApprovalCreationInput/itemLinkDescription": "Talebi aç",
+              "WebhookApprovalCreationInput/enableNotifications": true,
+              "WebhookApprovalCreationInput/enableReassignment": true
+            },
+            "authentication": "@parameters('$authentication')"
+          },
+          "limit": { "timeout": "P7D" }
+        },
+        "Sonuca_gore": {
+          "runAfter": { "Onay_baslat_ve_bekle": ["Succeeded"] },
+          "type": "If",
+          "expression": {
+            "equals": ["@outputs('Onay_baslat_ve_bekle')?['body/outcome']", "Approve"]
+          },
+          "actions": {
+            "Onaylandi_olarak_guncelle": {
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "UpdateRecord",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "ppa_taleps",
+                  "recordId": "@triggerOutputs()?['body/ppa_talepid']",
+                  "item/ppa_durum": 612000002,
+                  "item/ppa_onaynotu": "@{first(outputs('Onay_baslat_ve_bekle')?['body/responses'])?['comments']}"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            }
+          },
+          "else": {
+            "actions": {
+              "Reddedildi_olarak_guncelle": {
+                "type": "OpenApiConnection",
+                "inputs": {
+                  "host": {
+                    "connectionName": "shared_commondataserviceforapps",
+                    "operationId": "UpdateRecord",
+                    "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                  },
+                  "parameters": {
+                    "entityName": "ppa_taleps",
+                    "recordId": "@triggerOutputs()?['body/ppa_talepid']",
+                    "item/ppa_durum": 612000003,
+                    "item/ppa_onaynotu": "@{first(outputs('Onay_baslat_ve_bekle')?['body/responses'])?['comments']}"
+                  },
+                  "authentication": "@parameters('$authentication')"
+                }
+              }
+            }
+          }
+        },
+        "Talep_edene_Teams_karti": {
+          "runAfter": { "Sonuca_gore": ["Succeeded"] },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_teams",
+              "operationId": "PostCardToConversation",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_teams"
+            },
+            "parameters": {
+              "poster": "Flow bot",
+              "location": "Chat with Flow bot",
+              "body/recipient": "@outputs('Talep_edeni_getir')?['body/internalemailaddress']",
+              "body/messageBody": "{\n  \"type\": \"AdaptiveCard\",\n  \"version\": \"1.4\",\n  \"body\": [\n    { \"type\": \"TextBlock\", \"size\": \"Medium\", \"weight\": \"Bolder\", \"text\": \"Talebiniz @{if(equals(outputs('Onay_baslat_ve_bekle')?['body/outcome'], 'Approve'), 'onaylandı ✅', 'reddedildi ❌')}\" },\n    { \"type\": \"TextBlock\", \"wrap\": true, \"text\": \"@{triggerOutputs()?['body/ppa_baslik']}\" },\n    { \"type\": \"FactSet\", \"facts\": [\n      { \"title\": \"Onaylayan\", \"value\": \"@{variables('onaylayici')}\" },\n      { \"title\": \"Not\", \"value\": \"@{coalesce(first(outputs('Onay_baslat_ve_bekle')?['body/responses'])?['comments'], '-')}\" }\n    ]}\n  ]\n}"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Hata_yakalama": {
+          "runAfter": { "Onay_baslat_ve_bekle": ["Failed", "TimedOut"] },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_teams",
+              "operationId": "PostMessageToConversation",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_teams"
+            },
+            "parameters": {
+              "poster": "Flow bot",
+              "location": "Chat with Flow bot",
+              "body/recipient": "@parameters('YedekOnaylayici (ppa_YedekOnaylayici)')",
+              "body/messageBody": "<p>⚠️ <b>@{triggerOutputs()?['body/ppa_baslik']}</b> talebi 7 gün içinde onaylanmadı veya akış hata verdi. Lütfen kontrol edin.</p>"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        }
+      },
+      "outputs": {}
+    }
+  },
+  "schemaVersion": "1.0.0.0"
+}
