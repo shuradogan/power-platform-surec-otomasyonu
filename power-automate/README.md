@@ -10,6 +10,26 @@ ortam taşınırken yalnızca referanslar eşlenir.
 | `bakim-ariza-bildirim.json` | Dataverse: `ppa_bakimkaydi` eklendi (tür = Arıza) | Kritik ekipmanda arıza açılınca bakım kanalına kart gönderir |
 | `birim-bul.json` | Copilot Studio (Run a flow from Copilot) | Soruyu birim eşleme listesinde arar, birim ve iletişim bilgisini döner |
 | `asistan-log-yaz.json` | Copilot Studio | Asistan etkileşimini `ppa_asistanlog` tablosuna yazar |
+| `son-tarih-hatirlatma.json` | Hafta içi her gün 08:30 (İstanbul) | Son tarihi 2 gün içinde olan görevler için sorumluya, gecikenler için ek olarak ekip liderine Teams mesajı |
+| `kullanim-metrikleri.json` | Her pazartesi 09:00 | Önceki haftanın talep, onay süresi, asistan ve bakım kaydı metriklerini hesaplar; SharePoint listesine yazar ve Teams'e özet atar |
+
+## Kullanım metrikleri
+
+`kullanim-metrikleri.json` her hafta şu değerleri `KullanimMetrikleri` SharePoint listesine yazar
+(Power BI benimseme sayfası bu listeyi okur):
+
+| Metrik | Hesaplama |
+|---|---|
+| Açılan talep | `ppa_talep` – hafta içinde oluşturulan kayıt sayısı |
+| Ort. onay süresi (saat) | Onaylanan/reddedilen taleplerde `modifiedon - createdon` ortalaması |
+| Asistan soru sayısı | `ppa_asistanlog` kayıt sayısı |
+| Kapsam dışı oranı | `ppa_kapsamdisi = true` / toplam |
+| Faydalı oranı | `ppa_geribildirim = Faydalı` / geri bildirim verilenler |
+| Saha bakım kaydı | `ppa_bakimkaydi` – kaynak = Power App |
+| Aktif kullanıcı | Hafta içinde en az bir kayıt oluşturan farklı kullanıcı sayısı |
+
+Zaman kazancı tahmini Python tarafında (`python/src/ppa_tools/usage_metrics.py`) bu liste ve
+başlangıç ölçümü (baseline) ile hesaplanır.
 
 ## Bağlantı referansları
 

@@ -1,0 +1,136 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": { "connectionReferenceLogicalName": "ppa_DataverseBaglanti" },
+        "api": { "name": "shared_commondataserviceforapps" }
+      },
+      "shared_teams": {
+        "runtimeSource": "embedded",
+        "connection": { "connectionReferenceLogicalName": "ppa_TeamsBaglanti" },
+        "api": { "name": "shared_teams" }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": { "defaultValue": {}, "type": "Object" },
+        "$authentication": { "defaultValue": {}, "type": "SecureObject" },
+        "EkipLiderleri (ppa_EkipLiderleri)": {
+          "defaultValue": { "612000000": "robotaksi-lider@contoso.com", "612000001": "phy-lider@contoso.com", "612000002": "tubitak-lider@contoso.com", "612000003": "pmo@contoso.com" },
+          "type": "Object",
+          "metadata": { "schemaName": "ppa_EkipLiderleri", "description": "ppa_ekip seçenek değeri -> ekip lideri e-postası" }
+        }
+      },
+      "triggers": {
+        "Her_gun_0830": {
+          "type": "Recurrence",
+          "recurrence": {
+            "frequency": "Week",
+            "interval": 1,
+            "schedule": { "weekDays": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], "hours": ["8"], "minutes": [30] },
+            "timeZone": "Turkey Standard Time"
+          }
+        }
+      },
+      "actions": {
+        "Bugun": {
+          "runAfter": {},
+          "type": "Compose",
+          "inputs": "@convertTimeZone(utcNow(), 'UTC', 'Turkey Standard Time', 'yyyy-MM-dd')"
+        },
+        "Yaklasan_ve_geciken_gorevler": {
+          "runAfter": { "Bugun": ["Succeeded"] },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "ListRecords",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+            },
+            "parameters": {
+              "entityName": "ppa_gorevs",
+              "$select": "ppa_gorevid,ppa_baslik,ppa_ekip,ppa_sontarih,ppa_sorumlueposta,ppa_durum",
+              "$expand": "ppa_sorumlu($select=fullname,internalemailaddress)",
+              "$filter": "ppa_durum ne 612000003 and ppa_sontarih ne null and ppa_sontarih le @{addDays(outputs('Bugun'), 2, 'yyyy-MM-dd')}",
+              "$orderby": "ppa_sontarih asc"
+            },
+            "authentication": "@parameters('$authentication')"
+          },
+          "runtimeConfiguration": { "paginationPolicy": { "minimumItemCount": 5000 } }
+        },
+        "Her_gorev_icin": {
+          "runAfter": { "Yaklasan_ve_geciken_gorevler": ["Succeeded"] },
+          "type": "Foreach",
+          "foreach": "@outputs('Yaklasan_ve_geciken_gorevler')?['body/value']",
+          "runtimeConfiguration": { "concurrency": { "repetitions": 10 } },
+          "actions": {
+            "Kalan_gun": {
+              "type": "Compose",
+              "inputs": "@div(sub(ticks(items('Her_gorev_icin')?['ppa_sontarih']), ticks(outputs('Bugun'))), 864000000000)"
+            },
+            "Alici": {
+              "runAfter": { "Kalan_gun": ["Succeeded"] },
+              "type": "Compose",
+              "inputs": "@coalesce(items('Her_gorev_icin')?['ppa_sorumlu']?['internalemailaddress'], items('Her_gorev_icin')?['ppa_sorumlueposta'])"
+            },
+            "Alici_var_mi": {
+              "runAfter": { "Alici": ["Succeeded"] },
+              "type": "If",
+              "expression": { "not": { "equals": ["@coalesce(outputs('Alici'), '')", ""] } },
+              "actions": {
+                "Sorumluya_hatirlatma": {
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_teams",
+                      "operationId": "PostMessageToConversation",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_teams"
+                    },
+                    "parameters": {
+                      "poster": "Flow bot",
+                      "location": "Chat with Flow bot",
+                      "body/recipient": "@{outputs('Alici')}",
+                      "body/messageBody": "<p>@{if(less(outputs('Kalan_gun'), 0), concat('⛔ <b>', string(mul(outputs('Kalan_gun'), -1)), ' gün gecikti:</b> '), if(equals(outputs('Kalan_gun'), 0), '⏰ <b>Bugün son gün:</b> ', concat('🔔 <b>', string(outputs('Kalan_gun')), ' gün kaldı:</b> ')))}@{items('Her_gorev_icin')?['ppa_baslik']}</p><p>Ekip: @{items('Her_gorev_icin')?['ppa_ekip@OData.Community.Display.V1.FormattedValue']} · Son tarih: @{formatDateTime(items('Her_gorev_icin')?['ppa_sontarih'], 'dd.MM.yyyy')}</p>"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "else": { "actions": {} }
+            },
+            "Gecikme_3_gunu_asti_mi": {
+              "runAfter": { "Alici_var_mi": ["Succeeded"] },
+              "type": "If",
+              "expression": { "lessOrEquals": ["@outputs('Kalan_gun')", -3] },
+              "actions": {
+                "Ekip_liderine_eskalasyon": {
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_teams",
+                      "operationId": "PostMessageToConversation",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_teams"
+                    },
+                    "parameters": {
+                      "poster": "Flow bot",
+                      "location": "Chat with Flow bot",
+                      "body/recipient": "@{parameters('EkipLiderleri (ppa_EkipLiderleri)')?[string(items('Her_gorev_icin')?['ppa_ekip'])]}",
+                      "body/messageBody": "<p>📌 Eskalasyon: <b>@{items('Her_gorev_icin')?['ppa_baslik']}</b> görevi @{mul(outputs('Kalan_gun'), -1)} gündür gecikmede. Sorumlu: @{coalesce(items('Her_gorev_icin')?['ppa_sorumlu']?['fullname'], outputs('Alici'), 'atanmamış')}</p>"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "else": { "actions": {} }
+            }
+          }
+        }
+      },
+      "outputs": {}
+    }
+  },
+  "schemaVersion": "1.0.0.0"
+}

@@ -1,0 +1,192 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": { "connectionReferenceLogicalName": "ppa_DataverseBaglanti" },
+        "api": { "name": "shared_commondataserviceforapps" }
+      },
+      "shared_sharepointonline": {
+        "runtimeSource": "embedded",
+        "connection": { "connectionReferenceLogicalName": "ppa_SharePointBaglanti" },
+        "api": { "name": "shared_sharepointonline" }
+      },
+      "shared_teams": {
+        "runtimeSource": "embedded",
+        "connection": { "connectionReferenceLogicalName": "ppa_TeamsBaglanti" },
+        "api": { "name": "shared_teams" }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": { "defaultValue": {}, "type": "Object" },
+        "$authentication": { "defaultValue": {}, "type": "SecureObject" },
+        "SharePointSite (ppa_SharePointSite)": { "defaultValue": "", "type": "String", "metadata": { "schemaName": "ppa_SharePointSite" } },
+        "BakimTeamId (ppa_BakimTeamId)": { "defaultValue": "", "type": "String", "metadata": { "schemaName": "ppa_BakimTeamId" } },
+        "BakimKanalId (ppa_BakimKanalId)": { "defaultValue": "", "type": "String", "metadata": { "schemaName": "ppa_BakimKanalId" } }
+      },
+      "triggers": {
+        "Her_pazartesi_0900": {
+          "type": "Recurrence",
+          "recurrence": {
+            "frequency": "Week",
+            "interval": 1,
+            "schedule": { "weekDays": ["Monday"], "hours": ["9"], "minutes": [0] },
+            "timeZone": "Turkey Standard Time"
+          }
+        }
+      },
+      "actions": {
+        "Hafta_sonu": {
+          "runAfter": {},
+          "type": "Compose",
+          "inputs": "@startOfDay(utcNow())"
+        },
+        "Hafta_basi": {
+          "runAfter": { "Hafta_sonu": ["Succeeded"] },
+          "type": "Compose",
+          "inputs": "@addDays(outputs('Hafta_sonu'), -7)"
+        },
+        "Tarih_filtresi": {
+          "runAfter": { "Hafta_basi": ["Succeeded"] },
+          "type": "Compose",
+          "inputs": "createdon ge @{outputs('Hafta_basi')} and createdon lt @{outputs('Hafta_sonu')}"
+        },
+        "Talepler": {
+          "runAfter": { "Tarih_filtresi": ["Succeeded"] },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": { "connectionName": "shared_commondataserviceforapps", "operationId": "ListRecords", "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps" },
+            "parameters": {
+              "entityName": "ppa_taleps",
+              "$select": "ppa_durum,createdon,modifiedon,_createdby_value",
+              "$filter": "@{outputs('Tarih_filtresi')}"
+            },
+            "authentication": "@parameters('$authentication')"
+          },
+          "runtimeConfiguration": { "paginationPolicy": { "minimumItemCount": 5000 } }
+        },
+        "Asistan_loglari": {
+          "runAfter": { "Tarih_filtresi": ["Succeeded"] },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": { "connectionName": "shared_commondataserviceforapps", "operationId": "ListRecords", "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps" },
+            "parameters": {
+              "entityName": "ppa_asistanlogs",
+              "$select": "ppa_kapsamdisi,ppa_geribildirim,_createdby_value",
+              "$filter": "@{outputs('Tarih_filtresi')}"
+            },
+            "authentication": "@parameters('$authentication')"
+          },
+          "runtimeConfiguration": { "paginationPolicy": { "minimumItemCount": 5000 } }
+        },
+        "Bakim_kayitlari": {
+          "runAfter": { "Tarih_filtresi": ["Succeeded"] },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": { "connectionName": "shared_commondataserviceforapps", "operationId": "ListRecords", "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps" },
+            "parameters": {
+              "entityName": "ppa_bakimkaydis",
+              "$select": "ppa_tur,_createdby_value",
+              "$filter": "@{outputs('Tarih_filtresi')} and ppa_kaynak eq 612000000"
+            },
+            "authentication": "@parameters('$authentication')"
+          },
+          "runtimeConfiguration": { "paginationPolicy": { "minimumItemCount": 5000 } }
+        },
+        "Sonuclanan_talepler": {
+          "runAfter": { "Talepler": ["Succeeded"] },
+          "type": "Query",
+          "inputs": {
+            "from": "@outputs('Talepler')?['body/value']",
+            "where": "@contains(createArray(612000002, 612000003, 612000004), item()?['ppa_durum'])"
+          }
+        },
+        "Onay_sureleri_saat": {
+          "runAfter": { "Sonuclanan_talepler": ["Succeeded"] },
+          "type": "Select",
+          "inputs": {
+            "from": "@body('Sonuclanan_talepler')",
+            "select": "@div(float(sub(ticks(item()?['modifiedon']), ticks(item()?['createdon']))), 36000000000)"
+          }
+        },
+        "Kapsam_disi": {
+          "runAfter": { "Asistan_loglari": ["Succeeded"] },
+          "type": "Query",
+          "inputs": { "from": "@outputs('Asistan_loglari')?['body/value']", "where": "@equals(item()?['ppa_kapsamdisi'], true)" }
+        },
+        "Geri_bildirimli": {
+          "runAfter": { "Asistan_loglari": ["Succeeded"] },
+          "type": "Query",
+          "inputs": { "from": "@outputs('Asistan_loglari')?['body/value']", "where": "@contains(createArray(612000000, 612000001), item()?['ppa_geribildirim'])" }
+        },
+        "Faydali": {
+          "runAfter": { "Geri_bildirimli": ["Succeeded"] },
+          "type": "Query",
+          "inputs": { "from": "@body('Geri_bildirimli')", "where": "@equals(item()?['ppa_geribildirim'], 612000000)" }
+        },
+        "Olusturanlar": {
+          "runAfter": { "Talepler": ["Succeeded"], "Asistan_loglari": ["Succeeded"], "Bakim_kayitlari": ["Succeeded"] },
+          "type": "Select",
+          "inputs": {
+            "from": "@union(outputs('Talepler')?['body/value'], outputs('Asistan_loglari')?['body/value'], outputs('Bakim_kayitlari')?['body/value'])",
+            "select": "@item()?['_createdby_value']"
+          }
+        },
+        "Metrikler": {
+          "runAfter": { "Onay_sureleri_saat": ["Succeeded"], "Kapsam_disi": ["Succeeded"], "Faydali": ["Succeeded"], "Olusturanlar": ["Succeeded"] },
+          "type": "Compose",
+          "inputs": {
+            "hafta": "@{formatDateTime(outputs('Hafta_basi'), 'yyyy-MM-dd')}",
+            "talep": "@length(outputs('Talepler')?['body/value'])",
+            "ortOnaySaat": "@if(equals(length(body('Onay_sureleri_saat')), 0), 0, div(float(xpath(xml(json(concat('{\"r\":{\"v\":', string(body('Onay_sureleri_saat')), '}}'))), 'sum(/r/v)')), length(body('Onay_sureleri_saat'))))",
+            "asistanSoru": "@length(outputs('Asistan_loglari')?['body/value'])",
+            "kapsamDisiOran": "@if(equals(length(outputs('Asistan_loglari')?['body/value']), 0), 0, div(float(length(body('Kapsam_disi'))), length(outputs('Asistan_loglari')?['body/value'])))",
+            "faydaliOran": "@if(equals(length(body('Geri_bildirimli')), 0), 0, div(float(length(body('Faydali'))), length(body('Geri_bildirimli'))))",
+            "bakimKaydi": "@length(outputs('Bakim_kayitlari')?['body/value'])",
+            "aktifKullanici": "@length(union(body('Olusturanlar'), body('Olusturanlar')))"
+          }
+        },
+        "SharePoint_listesine_yaz": {
+          "runAfter": { "Metrikler": ["Succeeded"] },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": { "connectionName": "shared_sharepointonline", "operationId": "PostItem", "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline" },
+            "parameters": {
+              "dataset": "@parameters('SharePointSite (ppa_SharePointSite)')",
+              "table": "KullanimMetrikleri",
+              "item/Title": "@{outputs('Metrikler')?['hafta']}",
+              "item/Talep": "@outputs('Metrikler')?['talep']",
+              "item/OrtOnaySaat": "@outputs('Metrikler')?['ortOnaySaat']",
+              "item/AsistanSoru": "@outputs('Metrikler')?['asistanSoru']",
+              "item/KapsamDisiOran": "@outputs('Metrikler')?['kapsamDisiOran']",
+              "item/FaydaliOran": "@outputs('Metrikler')?['faydaliOran']",
+              "item/BakimKaydi": "@outputs('Metrikler')?['bakimKaydi']",
+              "item/AktifKullanici": "@outputs('Metrikler')?['aktifKullanici']"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Teams_ozet": {
+          "runAfter": { "SharePoint_listesine_yaz": ["Succeeded"] },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": { "connectionName": "shared_teams", "operationId": "PostMessageToConversation", "apiId": "/providers/Microsoft.PowerApps/apis/shared_teams" },
+            "parameters": {
+              "poster": "Flow bot",
+              "location": "Channel",
+              "body/recipient/groupId": "@parameters('BakimTeamId (ppa_BakimTeamId)')",
+              "body/recipient/channelId": "@parameters('BakimKanalId (ppa_BakimKanalId)')",
+              "body/messageBody": "<p><b>📊 Haftalık kullanım özeti (@{outputs('Metrikler')?['hafta']} haftası)</b></p><ul><li>Talep: @{outputs('Metrikler')?['talep']} · ort. onay süresi @{formatNumber(outputs('Metrikler')?['ortOnaySaat'], '0.0')} saat</li><li>Asistan sorusu: @{outputs('Metrikler')?['asistanSoru']} · kapsam dışı %@{formatNumber(mul(outputs('Metrikler')?['kapsamDisiOran'], 100), '0')} · faydalı %@{formatNumber(mul(outputs('Metrikler')?['faydaliOran'], 100), '0')}</li><li>Sahadan bakım kaydı: @{outputs('Metrikler')?['bakimKaydi']}</li><li>Aktif kullanıcı: @{outputs('Metrikler')?['aktifKullanici']}</li></ul>"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        }
+      },
+      "outputs": {}
+    }
+  },
+  "schemaVersion": "1.0.0.0"
+}
