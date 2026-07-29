@@ -1,0 +1,92 @@
+Screens:
+  scrDetay:
+    Properties:
+      Fill: =fxRenkZemin
+      OnVisible: =Set(gblSeciliKayit, LookUp('Bakım Kayıtları', 'Bakım Kaydı' = gblSeciliKayit.'Bakım Kaydı'))
+    Children:
+      - conUstBar:
+          Control: GroupContainer@1.3.0
+          Variant: horizontalAutoLayoutContainer
+          Properties:
+            Fill: =fxRenkBirincil
+            Height: =64
+            Width: =Parent.Width
+            PaddingLeft: =8
+            LayoutAlignItems: =LayoutAlignItems.Center
+          Children:
+            - icoGeri:
+                Control: Classic/Icon@2.5.0
+                Properties:
+                  Icon: =Icon.ChevronLeft
+                  Color: =White
+                  Width: =48
+                  OnSelect: =Navigate(scrKayitlar, ScreenTransition.UnCover)
+            - lblBaslik:
+                Control: Label@2.5.1
+                Properties:
+                  Text: =gblSeciliKayit.'Kayıt No'
+                  Color: =White
+                  Size: =18
+                  FontWeight: =FontWeight.Semibold
+
+      - imgFoto:
+          Control: Image@2.2.3
+          Properties:
+            Y: =64
+            Width: =Parent.Width
+            Height: =240
+            Image: =gblSeciliKayit.Fotoğraf
+            ImagePosition: =ImagePosition.Fit
+            Fill: =ColorValue("#E1E4E8")
+
+      - lblBilgi:
+          Control: HtmlViewer@2.1.0
+          Properties:
+            X: =16
+            Y: =312
+            Width: =Parent.Width - 32
+            Height: =180
+            HtmlText: |-
+              ="<b>Ekipman:</b> " & gblSeciliKayit.Ekipman.'Ekipman Kodu' & " – " & gblSeciliKayit.Ekipman.Ad & "<br>" &
+              "<b>Lokasyon:</b> " & gblSeciliKayit.Ekipman.Lokasyon & "<br>" &
+              "<b>Tür:</b> " & gblSeciliKayit.Tür & "<br>" &
+              "<b>Başlangıç:</b> " & Text(gblSeciliKayit.Başlangıç, "dd.mm.yyyy hh:mm") & "<br>" &
+              If(!IsBlank(gblSeciliKayit.Bitiş),
+                  "<b>Bitiş:</b> " & Text(gblSeciliKayit.Bitiş, "dd.mm.yyyy hh:mm") & " (" & gblSeciliKayit.'Duruş (dk)' & " dk)<br>", "") &
+              "<b>Atanan:</b> " & Coalesce(gblSeciliKayit.Atanan.'Full Name', "-") & "<br><br>" &
+              Substitute(gblSeciliKayit.Açıklama, Char(10), "<br>")
+
+      - ddYeniDurum:
+          Control: Classic/DropDown@2.3.1
+          Properties:
+            X: =16
+            Y: =500
+            Width: =Parent.Width - 32
+            Items: =Choices('Durum (Bakım Kayıtları)')
+            Default: =gblSeciliKayit.Durum
+            DisplayMode: =If(gblSeciliKayit.Durum = 'Durum (Bakım Kayıtları)'.Kapandı, DisplayMode.View, DisplayMode.Edit)
+
+      - btnDurumGuncelle:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Text: =If(ddYeniDurum.Selected.Value = 'Durum (Bakım Kayıtları)'.Kapandı, "Müdahaleyi kapat", "Durumu güncelle")
+            X: =16
+            Y: =Parent.Height - 60
+            Width: =Parent.Width - 32
+            Height: =48
+            Fill: =If(ddYeniDurum.Selected.Value = 'Durum (Bakım Kayıtları)'.Kapandı, fxRenkBasari, fxRenkBirincil)
+            DisplayMode: =If(ddYeniDurum.Selected.Value = gblSeciliKayit.Durum, DisplayMode.Disabled, DisplayMode.Edit)
+            OnSelect: |-
+              =Set(
+                  gblSeciliKayit,
+                  Patch(
+                      'Bakım Kayıtları',
+                      gblSeciliKayit,
+                      {
+                          Durum: ddYeniDurum.Selected.Value,
+                          // Kapatılırken bitiş zamanı yazılır; duruş süresi Dataverse'te hesaplanır
+                          Bitiş: If(ddYeniDurum.Selected.Value = 'Durum (Bakım Kayıtları)'.Kapandı, Now(), gblSeciliKayit.Bitiş)
+                      }
+                  )
+              );
+              Notify("Kayıt güncellendi", NotificationType.Success)

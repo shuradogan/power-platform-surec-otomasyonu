@@ -1,0 +1,35 @@
+App:
+  Properties:
+    Theme: =PowerAppsTheme
+    Formulas: |-
+      =// Adlandırılmış formüller (App.Formulas)
+      fxBen = LookUp(Users, 'Primary Email' = User().Email);
+      fxRenkBirincil = ColorValue("#0F4C81");
+      fxRenkUyari = ColorValue("#C4314B");
+      fxRenkBasari = ColorValue("#237B4B");
+      fxRenkZemin = ColorValue("#F4F6F8");
+      fxDurumRengi(durum: Text): Color = Switch(
+          durum,
+          "Açık", fxRenkUyari,
+          "Müdahalede", ColorValue("#C77700"),
+          "Parça Bekliyor", ColorValue("#6B5B95"),
+          "Kapandı", fxRenkBasari,
+          Gray
+      );
+      fxCevrimdisiAdet = CountRows(colKuyruk);
+    OnStart: |-
+      =// Çevrimdışı kuyruğu cihazdan yükle (ilk açılışta yoksa hata verme)
+      LoadData(colKuyruk, "ppa_bakim_kuyruk", true);
+      Set(gblSeciliDurum, "Açık");
+      // Uygulama Teams kartından ?kayit=<guid> ile açıldıysa doğrudan detaya git
+      If(
+          !IsBlank(Param("kayit")),
+          Set(gblSeciliKayit, LookUp('Bakım Kayıtları', 'Bakım Kaydı' = GUID(Param("kayit"))))
+      );
+    StartScreen: =If(IsBlank(gblSeciliKayit), scrKayitlar, scrDetay)
+    OnError: |-
+      =Notify(
+          "Bir hata oluştu: " & FirstError.Message,
+          NotificationType.Error,
+          5000
+      )

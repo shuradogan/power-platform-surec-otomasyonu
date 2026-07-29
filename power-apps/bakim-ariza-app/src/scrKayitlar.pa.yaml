@@ -1,0 +1,178 @@
+Screens:
+  scrKayitlar:
+    Properties:
+      Fill: =fxRenkZemin
+      OnVisible: =Set(gblSeciliKayit, Blank())
+    Children:
+      - conUstBar:
+          Control: GroupContainer@1.3.0
+          Variant: horizontalAutoLayoutContainer
+          Properties:
+            Fill: =fxRenkBirincil
+            Height: =64
+            Width: =Parent.Width
+            PaddingLeft: =16
+            PaddingRight: =16
+            LayoutAlignItems: =LayoutAlignItems.Center
+          Children:
+            - lblBaslik:
+                Control: Label@2.5.1
+                Properties:
+                  Text: ="Bakım Kayıtları"
+                  Color: =White
+                  Size: =18
+                  FontWeight: =FontWeight.Semibold
+                  FillPortions: =1
+            - btnSenkron:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  Text: ="⟳ " & fxCevrimdisiAdet & " bekleyen"
+                  Visible: =fxCevrimdisiAdet > 0
+                  DisplayMode: =If(Connection.Connected, DisplayMode.Edit, DisplayMode.Disabled)
+                  Fill: =fxRenkUyari
+                  Width: =140
+                  OnSelect: |-
+                    =// Çevrimdışı kuyruktaki kayıtları Dataverse'e gönder
+                    ForAll(
+                        colKuyruk As k,
+                        Patch(
+                            'Bakım Kayıtları',
+                            Defaults('Bakım Kayıtları'),
+                            {
+                                Ekipman: LookUp(Ekipmanlar, 'Ekipman Kodu' = k.ekipmanKodu),
+                                Tür: Switch(k.tur,
+                                    "Arıza", 'Tür (Bakım Kayıtları)'.Arıza,
+                                    "Planlı Bakım", 'Tür (Bakım Kayıtları)'.'Planlı Bakım',
+                                    "Kestirimci Bakım", 'Tür (Bakım Kayıtları)'.'Kestirimci Bakım',
+                                    'Tür (Bakım Kayıtları)'.Kontrol),
+                                Açıklama: k.aciklama,
+                                Fotoğraf: k.fotograf,
+                                Başlangıç: k.baslangic,
+                                Durum: 'Durum (Bakım Kayıtları)'.Açık,
+                                Enlem: k.enlem,
+                                Boylam: k.boylam,
+                                Kaynak: 'Kaynak (Bakım Kayıtları)'.'Power App'
+                            }
+                        )
+                    );
+                    If(
+                        IsEmpty(Errors('Bakım Kayıtları')),
+                        Clear(colKuyruk);
+                        SaveData(colKuyruk, "ppa_bakim_kuyruk");
+                        Notify("Bekleyen kayıtlar gönderildi", NotificationType.Success),
+                        Notify("Bazı kayıtlar gönderilemedi, tekrar deneyin", NotificationType.Warning)
+                    )
+
+      - lblBaglanti:
+          Control: Label@2.5.1
+          Properties:
+            Y: =64
+            Height: =28
+            Width: =Parent.Width
+            Visible: =!Connection.Connected
+            Fill: =ColorValue("#FFF4CE")
+            Align: =Align.Center
+            Text: ="Çevrimdışı – yeni kayıtlar cihazda saklanır"
+
+      - txtArama:
+          Control: Classic/TextInput@2.3.2
+          Properties:
+            X: =16
+            Y: =If(Connection.Connected, 76, 100)
+            Width: =Parent.Width - 32
+            HintText: ="Kayıt no veya ekipman ara"
+            DelayOutput: =true
+
+      - tabDurum:
+          Control: Classic/DropDown@2.3.1
+          Properties:
+            X: =16
+            Y: =txtArama.Y + txtArama.Height + 8
+            Width: =Parent.Width - 32
+            Items: =["Açık", "Müdahalede", "Parça Bekliyor", "Kapandı", "Tümü"]
+            Default: =gblSeciliDurum
+            OnChange: =Set(gblSeciliDurum, Self.Selected.Value)
+
+      - galKayitlar:
+          Control: Gallery@2.15.0
+          Variant: BrowseLayout_Vertical_TwoTextOneImageVariant_ver5.0
+          Properties:
+            X: =0
+            Y: =tabDurum.Y + tabDurum.Height + 8
+            Width: =Parent.Width
+            Height: =Parent.Height - Self.Y - 72
+            TemplateSize: =96
+            Items: |-
+              =SortByColumns(
+                  Filter(
+                      'Bakım Kayıtları',
+                      gblSeciliDurum = "Tümü" || Durum = Switch(
+                          gblSeciliDurum,
+                          "Açık", 'Durum (Bakım Kayıtları)'.Açık,
+                          "Müdahalede", 'Durum (Bakım Kayıtları)'.Müdahalede,
+                          "Parça Bekliyor", 'Durum (Bakım Kayıtları)'.'Parça Bekliyor',
+                          'Durum (Bakım Kayıtları)'.Kapandı
+                      ),
+                      (IsBlank(txtArama.Text) || StartsWith('Kayıt No', txtArama.Text) || StartsWith(Ekipman.'Ekipman Kodu', txtArama.Text))
+                  ),
+                  "ppa_baslangic",
+                  SortOrder.Descending
+              )
+            OnSelect: =Set(gblSeciliKayit, ThisItem); Navigate(scrDetay, ScreenTransition.Cover)
+          Children:
+            - imgKucuk:
+                Control: Image@2.2.3
+                Properties:
+                  Image: =ThisItem.Fotoğraf
+                  X: =12
+                  Y: =12
+                  Width: =72
+                  Height: =72
+                  ImagePosition: =ImagePosition.Fill
+            - lblKayitNo:
+                Control: Label@2.5.1
+                Properties:
+                  Text: =ThisItem.'Kayıt No' & " · " & ThisItem.Ekipman.'Ekipman Kodu'
+                  X: =96
+                  Y: =10
+                  Width: =Parent.TemplateWidth - 200
+                  FontWeight: =FontWeight.Semibold
+            - lblEkipman:
+                Control: Label@2.5.1
+                Properties:
+                  Text: =ThisItem.Ekipman.Ad & " – " & ThisItem.Tür
+                  X: =96
+                  Y: =36
+                  Width: =Parent.TemplateWidth - 200
+                  Size: =11
+            - lblZaman:
+                Control: Label@2.5.1
+                Properties:
+                  Text: =Text(ThisItem.Başlangıç, "dd.mm.yyyy hh:mm")
+                  X: =96
+                  Y: =60
+                  Size: =10
+                  Color: =Gray
+            - lblDurumEtiketi:
+                Control: Label@2.5.1
+                Properties:
+                  Text: =ThisItem.Durum
+                  X: =Parent.TemplateWidth - 112
+                  Y: =34
+                  Width: =100
+                  Height: =28
+                  Align: =Align.Center
+                  Color: =White
+                  Fill: =fxDurumRengi(Text(ThisItem.Durum))
+                  BorderRadius: =14
+
+      - btnYeni:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Text: ="+ Yeni kayıt"
+            X: =16
+            Y: =Parent.Height - 60
+            Width: =Parent.Width - 32
+            Height: =48
+            Fill: =fxRenkBirincil
+            OnSelect: =Navigate(scrYeniKayit, ScreenTransition.Cover)

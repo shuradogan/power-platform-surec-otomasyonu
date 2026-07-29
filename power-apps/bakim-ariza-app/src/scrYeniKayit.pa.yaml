@@ -1,0 +1,194 @@
+Screens:
+  scrYeniKayit:
+    Properties:
+      Fill: =fxRenkZemin
+      OnVisible: |-
+        =Reset(ddEkipman);
+        Reset(ddTur);
+        Reset(txtAciklama);
+        Reset(addFoto);
+        Set(gblKonum, {enlem: Location.Latitude, boylam: Location.Longitude})
+    Children:
+      - conUstBar:
+          Control: GroupContainer@1.3.0
+          Variant: horizontalAutoLayoutContainer
+          Properties:
+            Fill: =fxRenkBirincil
+            Height: =64
+            Width: =Parent.Width
+            PaddingLeft: =8
+            LayoutAlignItems: =LayoutAlignItems.Center
+          Children:
+            - icoGeri:
+                Control: Classic/Icon@2.5.0
+                Properties:
+                  Icon: =Icon.ChevronLeft
+                  Color: =White
+                  Width: =48
+                  OnSelect: =Back()
+            - lblBaslik:
+                Control: Label@2.5.1
+                Properties:
+                  Text: ="Yeni Kayıt"
+                  Color: =White
+                  Size: =18
+                  FontWeight: =FontWeight.Semibold
+
+      - conForm:
+          Control: GroupContainer@1.3.0
+          Variant: verticalAutoLayoutContainer
+          Properties:
+            Y: =64
+            Width: =Parent.Width
+            Height: =Parent.Height - 64 - 72
+            PaddingLeft: =16
+            PaddingRight: =16
+            PaddingTop: =12
+            LayoutGap: =10
+            LayoutOverflowY: =LayoutOverflow.Scroll
+          Children:
+            - lblEkipman:
+                Control: Label@2.5.1
+                Properties:
+                  Text: ="Ekipman *"
+                  Height: =24
+            - conEkipmanSatir:
+                Control: GroupContainer@1.3.0
+                Variant: horizontalAutoLayoutContainer
+                Properties:
+                  Height: =44
+                  LayoutGap: =8
+                Children:
+                  - ddEkipman:
+                      Control: Classic/ComboBox@2.4.0
+                      Properties:
+                        Items: =SortByColumns(Ekipmanlar, "ppa_ekipmankodu")
+                        DisplayFields: =["ppa_ekipmankodu", "ppa_ad"]
+                        SearchFields: =["ppa_ekipmankodu", "ppa_ad"]
+                        SelectMultiple: =false
+                        DefaultSelectedItems: =If(!IsBlank(gblQrKod), Filter(Ekipmanlar, 'Ekipman Kodu' = gblQrKod))
+                        FillPortions: =1
+                  - qrTara:
+                      Control: BarcodeReader@0.0.30
+                      Properties:
+                        Text: ="QR"
+                        Width: =64
+                        BarcodeType: =BarcodeType.QRCode
+                        OnScan: |-
+                          =Set(gblQrKod, First(qrTara.Barcodes).Value);
+                          If(
+                              IsBlank(LookUp(Ekipmanlar, 'Ekipman Kodu' = gblQrKod)),
+                              Notify("QR koduna ait ekipman bulunamadı: " & gblQrKod, NotificationType.Warning)
+                          )
+
+            - lblTur:
+                Control: Label@2.5.1
+                Properties:
+                  Text: ="Kayıt türü *"
+                  Height: =24
+            - ddTur:
+                Control: Classic/DropDown@2.3.1
+                Properties:
+                  Items: =Choices('Tür (Bakım Kayıtları)')
+                  Default: ="Arıza"
+
+            - lblAciklama:
+                Control: Label@2.5.1
+                Properties:
+                  Text: ="Açıklama *"
+                  Height: =24
+            - txtAciklama:
+                Control: Classic/TextInput@2.3.2
+                Properties:
+                  Mode: =TextMode.MultiLine
+                  Height: =120
+                  HintText: ="Ne gözlemlendi? Ses, titreşim, sızıntı, alarm kodu…"
+                  MaxLength: =4000
+
+            - lblFoto:
+                Control: Label@2.5.1
+                Properties:
+                  Text: ="Fotoğraf"
+                  Height: =24
+            - addFoto:
+                Control: AddMediaWithImage@2.2.1
+                Properties:
+                  Height: =220
+                  ChangePictureText: ="Fotoğrafı değiştir"
+                  AddPictureText: ="📷 Fotoğraf çek / ekle"
+
+            - lblKonum:
+                Control: Label@2.5.1
+                Properties:
+                  Height: =24
+                  Size: =10
+                  Color: =Gray
+                  Text: |-
+                    =If(
+                        IsBlank(gblKonum.enlem),
+                        "Konum alınamadı (kayıt yine de oluşturulur)",
+                        "Konum: " & Text(gblKonum.enlem, "0.0000") & ", " & Text(gblKonum.boylam, "0.0000")
+                    )
+
+      - btnKaydet:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Text: =If(Connection.Connected, "Kaydet", "Cihaza kaydet (çevrimdışı)")
+            X: =16
+            Y: =Parent.Height - 60
+            Width: =Parent.Width - 32
+            Height: =48
+            Fill: =fxRenkBirincil
+            DisplayMode: |-
+              =If(
+                  IsBlank(ddEkipman.Selected) || IsBlank(ddTur.Selected) || Len(Trim(txtAciklama.Text)) < 5,
+                  DisplayMode.Disabled,
+                  DisplayMode.Edit
+              )
+            OnSelect: |-
+              =If(
+                  Connection.Connected,
+                  // Çevrimiçi: doğrudan Dataverse
+                  Set(
+                      gblYeniKayit,
+                      Patch(
+                          'Bakım Kayıtları',
+                          Defaults('Bakım Kayıtları'),
+                          {
+                              Ekipman: ddEkipman.Selected,
+                              Tür: ddTur.Selected.Value,
+                              Açıklama: Trim(txtAciklama.Text),
+                              Fotoğraf: addFoto.Image,
+                              Başlangıç: Now(),
+                              Durum: 'Durum (Bakım Kayıtları)'.Açık,
+                              Atanan: fxBen,
+                              Enlem: gblKonum.enlem,
+                              Boylam: gblKonum.boylam,
+                              Kaynak: 'Kaynak (Bakım Kayıtları)'.'Power App'
+                          }
+                      )
+                  );
+                  If(
+                      IsEmpty(Errors('Bakım Kayıtları')),
+                      Notify("Kayıt oluşturuldu: " & gblYeniKayit.'Kayıt No', NotificationType.Success);
+                      Set(gblQrKod, Blank());
+                      Navigate(scrKayitlar, ScreenTransition.UnCover)
+                  ),
+                  // Çevrimdışı: cihazdaki kuyruğa ekle
+                  Collect(
+                      colKuyruk,
+                      {
+                          ekipmanKodu: ddEkipman.Selected.'Ekipman Kodu',
+                          tur: Text(ddTur.Selected.Value),
+                          aciklama: Trim(txtAciklama.Text),
+                          fotograf: addFoto.Image,
+                          baslangic: Now(),
+                          enlem: gblKonum.enlem,
+                          boylam: gblKonum.boylam
+                      }
+                  );
+                  SaveData(colKuyruk, "ppa_bakim_kuyruk");
+                  Notify("Bağlantı yok – kayıt cihaza kaydedildi, bağlantı gelince gönderin", NotificationType.Information);
+                  Set(gblQrKod, Blank());
+                  Navigate(scrKayitlar, ScreenTransition.UnCover)
+              )
