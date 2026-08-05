@@ -1,0 +1,7 @@
+{
+  "_aciklama": "Örnek alarm eşikleri. Sahadaki İSG prosedürü ve ekipman üreticisi değerlerine göre güncellenmelidir.",
+  "titresim_mm_s": { "max": 7.1, "birim": "mm/s RMS", "not": "ISO 10816 tipi sınıflandırmada uyarı bölgesi örneği" },
+  "motor_sicaklik_c": { "max": 90, "birim": "°C" },
+  "ch4_yuzde": { "max": 1.0, "birim": "%", "not": "Metan uyarı eşiği örneği" },
+  "co_ppm": { "max": 50, "birim": "ppm" }
+}
