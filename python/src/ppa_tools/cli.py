@@ -10,6 +10,7 @@ import logging
 MODULLER = [
     "ppa_tools.synthetic",
     "ppa_tools.ot_ingest",
+    "ppa_tools.star_schema",
 ]
 
 

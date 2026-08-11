@@ -1,0 +1,18 @@
+// DimTarih – Python çıktısı yerine Power BI içinde üretmek isterseniz (hesaplanmış tablo)
+// Mark as date table: DimTarih[Tarih]
+DimTarih =
+VAR _bas = DATE ( YEAR ( MIN ( FactBakimOlayi[Baslangic] ) ), 1, 1 )
+VAR _bit = DATE ( YEAR ( MAX ( FactBakimOlayi[Baslangic] ) ), 12, 31 )
+RETURN
+    ADDCOLUMNS (
+        CALENDAR ( _bas, _bit ),
+        "TarihKey", YEAR ( [Date] ) * 10000 + MONTH ( [Date] ) * 100 + DAY ( [Date] ),
+        "Yil", YEAR ( [Date] ),
+        "Ceyrek", "Ç" & QUARTER ( [Date] ),
+        "AyNo", MONTH ( [Date] ),
+        "Ay", FORMAT ( [Date], "MMMM", "tr-TR" ),
+        "YilAy", FORMAT ( [Date], "YYYY-MM" ),
+        "Hafta", WEEKNUM ( [Date], 21 ),            // ISO hafta
+        "GunAdi", FORMAT ( [Date], "dddd", "tr-TR" ),
+        "HaftaSonu", IF ( WEEKDAY ( [Date], 2 ) > 5, 1, 0 )
+    )

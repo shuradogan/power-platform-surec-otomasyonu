@@ -1,0 +1,128 @@
+// =====================================================================
+//  Bakım Güvenilirlik Panosu – DAX ölçüleri
+//  Ölçü tablosu: _Olculer   |   Klasörler: Temel, Güvenilirlik, Trend, OT
+// =====================================================================
+
+// ---------------------------------------------------------------- Temel
+Arıza Sayısı =
+CALCULATE (
+    COUNTROWS ( FactBakimOlayi ),
+    DimOlayTuru[OlayTuru] = "Arıza",
+    FactBakimOlayi[Acik] = 0
+)
+
+Açık Arıza =
+CALCULATE (
+    COUNTROWS ( FactBakimOlayi ),
+    DimOlayTuru[OlayTuru] = "Arıza",
+    FactBakimOlayi[Acik] = 1
+)
+
+Toplam Duruş (saat) =
+DIVIDE ( SUM ( FactBakimOlayi[DurusDk] ), 60 )
+
+Arızi Duruş (saat) =
+CALCULATE ( [Toplam Duruş (saat)], DimOlayTuru[OlayTuru] = "Arıza" )
+
+Planlı Bakım Duruşu (saat) =
+CALCULATE ( [Toplam Duruş (saat)], DimOlayTuru[PlanDisi] = 0 )
+
+Planlı Çalışma (saat) =
+SUM ( FactPlanliCalisma[PlanliSaat] )
+
+Fiili Çalışma (saat) =
+// Olay türü filtresi çalışma süresini etkilememeli
+VAR _durus = CALCULATE ( [Toplam Duruş (saat)], REMOVEFILTERS ( DimOlayTuru ) )
+RETURN
+    MAX ( [Planlı Çalışma (saat)] - _durus, 0 )
+
+// --------------------------------------------------------- Güvenilirlik
+MTBF (saat) =
+DIVIDE ( [Fiili Çalışma (saat)], [Arıza Sayısı] )
+
+MTTR (saat) =
+DIVIDE ( [Arızi Duruş (saat)], [Arıza Sayısı] )
+
+Kullanılabilirlik % =
+DIVIDE ( [Fiili Çalışma (saat)], [Planlı Çalışma (saat)] )
+
+Teknik Kullanılabilirlik % =
+// Yalnız arızalardan kaynaklanan kullanılabilirlik: MTBF / (MTBF + MTTR)
+DIVIDE ( [MTBF (saat)], [MTBF (saat)] + [MTTR (saat)] )
+
+Duruş Oranı % =
+DIVIDE ( CALCULATE ( [Toplam Duruş (saat)], REMOVEFILTERS ( DimOlayTuru ) ), [Planlı Çalışma (saat)] )
+
+// ----------------------------------------------------------------- Trend
+MTBF 30 Gün Kayan =
+VAR _son = MAX ( DimTarih[Tarih] )
+RETURN
+    CALCULATE ( [MTBF (saat)], DATESINPERIOD ( DimTarih[Tarih], _son, -30, DAY ) )
+
+MTTR 30 Gün Kayan =
+VAR _son = MAX ( DimTarih[Tarih] )
+RETURN
+    CALCULATE ( [MTTR (saat)], DATESINPERIOD ( DimTarih[Tarih], _son, -30, DAY ) )
+
+MTBF Önceki Ay =
+CALCULATE ( [MTBF (saat)], DATEADD ( DimTarih[Tarih], -1, MONTH ) )
+
+MTBF Değişim % =
+VAR _onceki = [MTBF Önceki Ay]
+RETURN
+    IF ( NOT ISBLANK ( _onceki ), DIVIDE ( [MTBF (saat)] - _onceki, _onceki ) )
+
+MTTR Önceki Ay =
+CALCULATE ( [MTTR (saat)], DATEADD ( DimTarih[Tarih], -1, MONTH ) )
+
+MTTR Değişim % =
+// Negatif değer iyileşme demektir (onarım süresi kısaldı)
+VAR _onceki = [MTTR Önceki Ay]
+RETURN
+    IF ( NOT ISBLANK ( _onceki ), DIVIDE ( [MTTR (saat)] - _onceki, _onceki ) )
+
+En Çok Duran Ekipman =
+VAR _ilk =
+    TOPN (
+        1,
+        ADDCOLUMNS ( VALUES ( DimEkipman[EkipmanAd] ), "@durus", [Toplam Duruş (saat)] ),
+        [@durus], DESC
+    )
+RETURN
+    CONCATENATEX ( _ilk, DimEkipman[EkipmanAd] & " (" & FORMAT ( [@durus], "0.0" ) & " sa)", ", " )
+
+Pareto Kümülatif % =
+// Ekipman duruş Pareto grafiği için
+VAR _mevcut = [Toplam Duruş (saat)]
+VAR _tablo =
+    ADDCOLUMNS ( ALLSELECTED ( DimEkipman[EkipmanAd] ), "@d", [Toplam Duruş (saat)] )
+VAR _kumulatif = SUMX ( FILTER ( _tablo, [@d] >= _mevcut ), [@d] )
+RETURN
+    DIVIDE ( _kumulatif, SUMX ( _tablo, [@d] ) )
+
+// -------------------------------------------------------------------- OT
+IoT Duruş (saat) =
+DIVIDE ( SUM ( FactIoTDurus[SureDk] ), 60 )
+
+Kayıtsız Duruş (saat) =
+// IoT sinyalinin gördüğü ama sahadan kaydı girilmemiş duruş
+MAX ( [IoT Duruş (saat)] - CALCULATE ( [Toplam Duruş (saat)], REMOVEFILTERS ( DimOlayTuru ) ), 0 )
+
+Kayıt Kapsama % =
+DIVIDE ( CALCULATE ( [Toplam Duruş (saat)], REMOVEFILTERS ( DimOlayTuru ) ), [IoT Duruş (saat)] )
+
+Sensör Alarm Sayısı =
+SUM ( FactSensorSaatlik[AlarmAdet] )
+
+Titreşim Ort. (mm/s) =
+CALCULATE ( AVERAGE ( FactSensorSaatlik[Ortalama] ), FactSensorSaatlik[Metrik] = "titresim_mm_s" )
+
+Motor Sıcaklık Maks. (°C) =
+CALCULATE ( MAX ( FactSensorSaatlik[Maksimum] ), FactSensorSaatlik[Metrik] = "motor_sicaklik_c" )
+
+// ------------------------------------------------------------ Biçimleme
+KPI Renk MTBF =
+// Koşullu biçimlendirme: hedefin altında kırmızı
+VAR _hedef = 72
+RETURN
+    SWITCH ( TRUE (), ISBLANK ( [MTBF (saat)] ), "#8A8886", [MTBF (saat)] >= _hedef, "#237B4B", "#C4314B" )
