@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ppa-tools"
-version = "0.1.0"
-description = "Power Platform süreç otomasyonu için Python yardımcı servisleri (OT veri aktarımı, Dataverse)"
+version = "0.2.0"
+description = "Power Platform süreç otomasyonu için Python yardımcı servisleri (OT veri aktarımı, star schema, Gemini, görev birleştirme)"
 requires-python = ">=3.10"
 dependencies = [
     "requests>=2.31",
@@ -14,13 +14,19 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+gemini = ["google-genai>=1.0"]
+sheets = ["gspread>=6.0"]
 dev = ["pytest>=8"]
+tum = ["ppa-tools[gemini,sheets,dev]"]
 
 [project.scripts]
 ppa = "ppa_tools.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+ppa_tools = ["prompts/*.md"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

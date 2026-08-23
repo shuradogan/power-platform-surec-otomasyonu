@@ -1,0 +1,5 @@
+Task ID,Task Name,Bucket Name,Progress,Priority,Assigned To,Due date
+p-101,PHY kanal kestirimi simülasyonu,Simülasyon,In progress,Important,Zeynep Demir,15.09.2026
+p-102,Test sahası rezervasyonu,Lojistik,Not started,Medium,Deniz Arslan;Can Öztürk,08.09.2026
+p-103,FPGA zamanlama raporu,Donanım,Completed,Medium,Can Öztürk,01.09.2026
+p-104,OFDM alıcı prototip ölçümleri,Ölçüm,Not started,Urgent,Mehmet Aydın,30.09.2026
