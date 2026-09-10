@@ -33,6 +33,10 @@ python -m ppa_tools gorev-birlestir \
 # Toplantı notundan karar/aksiyon çıkar (Gemini) ve dağıt
 python -m ppa_tools toplanti ornekler/toplanti-robotaksi-2026-08-20.md \
     --tarih 2026-08-20 --ekip Robotaksi --dagit
+
+# Benimseme ve haftalık zaman kazancı raporu
+cp config/zaman_olcumu.ornek.json config/zaman_olcumu.json   # ölçüm değerlerini girin
+python -m ppa_tools benimseme --metrikler KullanimMetrikleri.csv
 ```
 
 ## Modüller
@@ -43,6 +47,7 @@ python -m ppa_tools toplanti ornekler/toplanti-robotaksi-2026-08-20.md \
 | `star_schema.py` | Boyut/olgu tabloları, İstanbul saati, vardiya; DAX ile aynı MTBF/MTTR hesabı |
 | `task_merge.py` | Robotaksi (Sheets), PHY (Planner), TÜBİTAK (Excel) görevlerini normalize eder, tekrarları birleştirir |
 | `meeting_actions.py` | Gemini ile karar/aksiyon çıkarımı, doğrulama, Sheets + Dataverse + Teams dağıtımı |
+| `usage_metrics.py` | Haftalık kullanım metriklerinden benimseme oranı ve zaman kazancı raporu |
 | `rehber.py` | Serbest yazılmış isimleri ("Ayşe", "M. Kaya") e-postaya çözer |
 | `dataverse.py` | Dataverse Web API istemcisi (client credentials, alternatif anahtarla upsert, 429 yeniden deneme) |
 | `teams.py`, `sheets.py` | Teams Workflows webhook kartı, Google Sheets satır ekleme |

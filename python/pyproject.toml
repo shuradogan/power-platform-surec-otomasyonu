@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ppa-tools"
-version = "0.2.0"
+version = "0.3.0"
 description = "Power Platform süreç otomasyonu için Python yardımcı servisleri (OT veri aktarımı, star schema, Gemini, görev birleştirme)"
 requires-python = ">=3.10"
 dependencies = [

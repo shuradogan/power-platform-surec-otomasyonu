@@ -1,0 +1,26 @@
+{
+  "_aciklama": "ÖRNEK DEĞERLER. Ekipte yapılan başlangıç ölçümüyle (anket + 1 hafta gözlem) değiştirin, dosyayı zaman_olcumu.json olarak kaydedin.",
+  "ekip_buyuklugu": 0,
+  "isler": {
+    "talep_onay": {
+      "aciklama": "Talep oluşturma + onay takibi (e-posta/telefonla sorma dahil), talep başına",
+      "once_dk": 0,
+      "sonra_dk": 0
+    },
+    "sop_arama": {
+      "aciklama": "Prosedürü klasörlerde bulup ilgili adımı okuma, soru başına",
+      "once_dk": 0,
+      "sonra_dk": 0
+    },
+    "bakim_kaydi": {
+      "aciklama": "Arıza kaydı: kâğıt form + fotoğrafı ayrıca gönderme + sisteme girme, kayıt başına",
+      "once_dk": 0,
+      "sonra_dk": 0
+    },
+    "toplanti_aksiyon": {
+      "aciklama": "Toplantı notundan aksiyonları çıkarıp ilgililere dağıtma, toplantı başına",
+      "once_dk": 0,
+      "sonra_dk": 0
+    }
+  }
+}

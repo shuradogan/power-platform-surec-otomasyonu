@@ -13,6 +13,7 @@ MODULLER = [
     "ppa_tools.star_schema",
     "ppa_tools.task_merge",
     "ppa_tools.meeting_actions",
+    "ppa_tools.usage_metrics",
 ]
 
 
